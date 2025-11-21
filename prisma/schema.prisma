@@ -1,0 +1,158 @@
+// Prisma schema for AI Teacher Assistant MVP
+// Database models for courses, assignments, submissions, and AI grading
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User model - supports professors, admins, and students (MVP focuses on professors)
+model User {
+  id        String   @id @default(cuid())
+  name      String?
+  email     String   @unique
+  password  String   // Hashed password
+  role      UserRole @default(PROFESSOR)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  courses   Course[]
+
+  @@map("users")
+}
+
+enum UserRole {
+  PROFESSOR
+  ADMIN
+  STUDENT
+}
+
+// Course model - represents a university course
+model Course {
+  id          String   @id @default(cuid())
+  name        String
+  code        String?  // e.g., "CS101"
+  description String?
+  ownerId     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  owner       User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  assignments Assignment[]
+  quizzes     Quiz[]
+
+  @@map("courses")
+}
+
+// Assignment model - represents an assignment within a course
+model Assignment {
+  id          String   @id @default(cuid())
+  courseId    String
+  title       String
+  description String?
+  dueDate     DateTime?
+  rubricJson  Json     // JSON field to store rubric rules and criteria
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  course      Course            @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  submissions StudentSubmission[]
+
+  @@map("assignments")
+}
+
+// StudentSubmission model - represents a student's submission for an assignment
+model StudentSubmission {
+  id              String   @id @default(cuid())
+  assignmentId    String
+  studentIdentifier String // Can be name, email, or student ID
+  content         String   // Text content of the submission
+  originalFileUrl String?  // Optional URL for file storage (TODO: implement file upload)
+  plagiarismScore Float?   // Optional similarity score from plagiarism check
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  assignment      Assignment       @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  grades          SubmissionGrade[]
+
+  @@map("student_submissions")
+}
+
+// SubmissionGrade model - stores AI-generated grades and feedback
+model SubmissionGrade {
+  id                  String   @id @default(cuid())
+  submissionId        String   @unique // One grade per submission
+  grade               String   // Can be numeric or letter grade
+  feedback            String   // Overall feedback text
+  rubricBreakdownJson Json     // Per-criterion scoring breakdown
+  aiModelUsed         String   // e.g., "gpt-4", "gpt-4-turbo"
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  // Relations
+  submission          StudentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@map("submission_grades")
+}
+
+// Quiz model - AI-generated quizzes for courses
+model Quiz {
+  id          String   @id @default(cuid())
+  courseId    String
+  title       String
+  topic       String?
+  difficulty  String?  // e.g., "easy", "medium", "hard"
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  course      Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  questions   QuizQuestion[]
+  attempts    QuizAttempt[]
+
+  @@map("quizzes")
+}
+
+// QuizQuestion model - individual questions within a quiz
+model QuizQuestion {
+  id            String   @id @default(cuid())
+  quizId        String
+  questionText  String
+  type          String   // "multiple_choice", "short_answer", etc.
+  options       Json?    // For MCQ: array of options
+  correctAnswer String
+  explanation   String?
+  order         Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  quiz          Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@map("quiz_questions")
+}
+
+// QuizAttempt model - tracks student attempts (optional for MVP, included for future use)
+model QuizAttempt {
+  id        String   @id @default(cuid())
+  quizId    String
+  studentIdentifier String
+  answers   Json     // Student's answers
+  score     Float?
+  completed Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  quiz      Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@map("quiz_attempts")
+}
